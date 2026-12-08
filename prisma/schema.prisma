@@ -1,0 +1,637 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum OtpChannel {
+  EMAIL
+  MOBILE
+}
+
+enum UserRole {
+  AGENT
+  VENDOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum KycStatus {
+  PENDING
+  IN_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+enum VendorStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum VehicleStatus {
+  ACTIVE
+  INACTIVE
+  MAINTENANCE
+}
+
+enum DriverStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum TripType {
+  ONE_WAY
+  ROUND_TRIP
+  LOCAL
+  AIRPORT
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  DRIVER_ASSIGNED
+  COMPLETED
+  CANCELLED
+}
+
+enum WalletTransactionType {
+  CREDIT
+  DEBIT
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum MarkupType {
+  FIXED_PAISE
+  PERCENT
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  EXPIRED
+  CONVERTED
+  CANCELLED
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum AnnouncementAudience {
+  ALL
+  AGENTS
+  VENDORS
+}
+
+enum CouponType {
+  FIXED_PAISE
+  PERCENT
+}
+
+enum BookingModificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model User {
+  id            String     @id @default(cuid())
+  firstName     String
+  lastName      String
+  email         String     @unique
+  mobile        String     @unique
+  companyName   String
+  address       String?
+  gstNumber     String?
+  panNumber     String
+  panHolderName String
+  passwordHash  String
+  role          UserRole   @default(AGENT)
+  status        UserStatus @default(ACTIVE)
+  kycStatus     KycStatus  @default(PENDING)
+  creditLimit   Int        @default(0)
+  parentUserId  String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  vendor                  Vendor?
+  parentUser              User?                 @relation("UserHierarchy", fields: [parentUserId], references: [id], onDelete: SetNull)
+  childUsers              User[]                @relation("UserHierarchy")
+  bookings                Booking[]             @relation("AgentBookings")
+  wallet                  Wallet?
+  customers               Customer[]
+  quotes                  Quote[]
+  markupRules             MarkupRule[]
+  ratings                 Rating[]              @relation("AgentRatings")
+  notifications           Notification[]
+  supportTickets          SupportTicket[]
+  ticketMessages          TicketMessage[]       @relation("TicketSender")
+  bookingModifications    BookingModification[] @relation("ModificationRequester")
+  staffPermissions        StaffPermission[]
+  grantedStaffPermissions StaffPermission[]     @relation("PermissionGrantedBy")
+  auditLogs               AuditLog[]            @relation("AuditActor")
+  updatedSettings         Setting[]             @relation("SettingUpdater")
+
+  @@index([parentUserId])
+}
+
+model OtpChallenge {
+  id          String     @id @default(cuid())
+  channel     OtpChannel
+  destination String
+  otpHash     String?
+  attempts    Int        @default(0)
+  sentAt      DateTime   @default(now())
+  expiresAt   DateTime
+  verifiedAt  DateTime?
+
+  @@unique([channel, destination])
+  @@index([expiresAt])
+}
+
+model Vendor {
+  id          String       @id @default(cuid())
+  userId      String       @unique
+  companyName String
+  gstNumber   String?
+  bankDetails Json?
+  rating      Float        @default(0)
+  status      VendorStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicles  Vehicle[]
+  drivers   Driver[]
+  rateCards RateCard[]
+  bookings  Booking[]
+  ratings   Rating[]
+}
+
+model VehicleType {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  seats     Int
+  luggage   Int
+  image     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  vehicles  Vehicle[]
+  rateCards RateCard[]
+  bookings  Booking[]
+}
+
+model Vehicle {
+  id            String        @id @default(cuid())
+  vendorId      String
+  vehicleTypeId String
+  regNo         String        @unique
+  documents     Json?
+  status        VehicleStatus @default(ACTIVE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  vendor      Vendor              @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  vehicleType VehicleType         @relation(fields: [vehicleTypeId], references: [id], onDelete: Restrict)
+  assignments BookingAssignment[]
+
+  @@index([vendorId, status])
+  @@index([vehicleTypeId])
+}
+
+model Driver {
+  id        String       @id @default(cuid())
+  vendorId  String
+  name      String
+  phone     String
+  licenseNo String       @unique
+  status    DriverStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  vendor      Vendor              @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  assignments BookingAssignment[]
+
+  @@index([vendorId, status])
+}
+
+model City {
+  id        String   @id @default(cuid())
+  name      String
+  state     String
+  lat       Float?
+  lng       Float?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  routesFrom Route[] @relation("RouteFromCity")
+  routesTo   Route[] @relation("RouteToCity")
+
+  @@unique([name, state])
+  @@index([isActive])
+}
+
+model Route {
+  id          String   @id @default(cuid())
+  fromCityId  String
+  toCityId    String
+  distanceKm  Float
+  durationMin Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  fromCity   City        @relation("RouteFromCity", fields: [fromCityId], references: [id], onDelete: Restrict)
+  toCity     City        @relation("RouteToCity", fields: [toCityId], references: [id], onDelete: Restrict)
+  rateCards  RateCard[]
+  taxesTolls TaxesTolls?
+
+  @@index([fromCityId, toCityId])
+}
+
+model RateCard {
+  id              String    @id @default(cuid())
+  vendorId        String
+  vehicleTypeId   String
+  tripType        TripType
+  routeId         String?
+  baseFare        Int
+  perKm           Int
+  minKmPerDay     Int       @default(0)
+  driverAllowance Int       @default(0)
+  nightCharge     Int       @default(0)
+  validFrom       DateTime
+  validTo         DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  vendor      Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  vehicleType VehicleType @relation(fields: [vehicleTypeId], references: [id], onDelete: Restrict)
+  route       Route?      @relation(fields: [routeId], references: [id], onDelete: SetNull)
+
+  @@index([routeId, vehicleTypeId])
+  @@index([vendorId, vehicleTypeId, tripType])
+}
+
+model TaxesTolls {
+  id         String   @id @default(cuid())
+  routeId    String   @unique
+  tollAmount Int      @default(0)
+  stateTax   Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  route Route @relation(fields: [routeId], references: [id], onDelete: Cascade)
+}
+
+model Booking {
+  id             String        @id @default(cuid())
+  bookingNo      String        @unique
+  userId         String
+  vendorId       String?
+  vehicleTypeId  String
+  tripType       TripType
+  pickup         String
+  drop           String
+  pickupTime     DateTime
+  passengerName  String
+  passengerPhone String
+  passengerEmail String?
+  passengerCount Int           @default(1)
+  baseFare       Int
+  taxes          Int           @default(0)
+  markup         Int           @default(0)
+  total          Int
+  status         BookingStatus @default(PENDING)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  user           User                  @relation("AgentBookings", fields: [userId], references: [id], onDelete: Restrict)
+  vendor         Vendor?               @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  vehicleType    VehicleType           @relation(fields: [vehicleTypeId], references: [id], onDelete: Restrict)
+  assignments    BookingAssignment[]
+  payments       Payment[]
+  invoices       Invoice[]
+  cancellation   Cancellation?
+  supportTickets SupportTicket[]
+  modifications  BookingModification[]
+  ratings        Rating[]
+
+  @@index([userId, status, createdAt])
+  @@index([vendorId, status, createdAt])
+}
+
+model BookingAssignment {
+  id         String   @id @default(cuid())
+  bookingId  String
+  vehicleId  String
+  driverId   String
+  assignedAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver  Driver  @relation(fields: [driverId], references: [id], onDelete: Restrict)
+
+  @@index([bookingId])
+  @@index([vehicleId])
+  @@index([driverId])
+}
+
+model Wallet {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  balance   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+}
+
+model WalletTransaction {
+  id           String                @id @default(cuid())
+  walletId     String
+  type         WalletTransactionType
+  amount       Int
+  refId        String?
+  balanceAfter Int
+  createdAt    DateTime              @default(now())
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@index([walletId, createdAt])
+  @@index([refId])
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  bookingId    String
+  gateway      String
+  gatewayTxnId String?       @unique
+  amount       Int
+  status       PaymentStatus @default(PENDING)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, status])
+}
+
+model Invoice {
+  id        String   @id @default(cuid())
+  bookingId String
+  invoiceNo String   @unique
+  gstAmount Int      @default(0)
+  pdfUrl    String?
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model Cancellation {
+  id           String   @id @default(cuid())
+  bookingId    String   @unique
+  reason       String
+  charge       Int      @default(0)
+  refundAmount Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model MarkupRule {
+  id        String     @id @default(cuid())
+  userId    String
+  type      MarkupType
+  value     Int
+  scope     Json?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([entity, entityId, createdAt])
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  phone     String
+  email     String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quotes Quote[]
+
+  @@index([userId, phone])
+}
+
+model Quote {
+  id          String      @id @default(cuid())
+  userId      String
+  customerId  String?
+  token       String      @unique
+  tripDetails Json
+  cost        Int
+  markup      Int         @default(0)
+  total       Int
+  status      QuoteStatus @default(DRAFT)
+  expiresAt   DateTime
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, expiresAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model SupportTicket {
+  id        String              @id @default(cuid())
+  userId    String
+  bookingId String?
+  subject   String
+  status    SupportTicketStatus @default(OPEN)
+  priority  TicketPriority      @default(NORMAL)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking  Booking?        @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  messages TicketMessage[]
+
+  @@index([userId, status, createdAt])
+  @@index([bookingId])
+}
+
+model TicketMessage {
+  id            String   @id @default(cuid())
+  ticketId      String
+  senderId      String
+  message       String
+  attachmentUrl String?
+  createdAt     DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender User          @relation("TicketSender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt])
+}
+
+model Announcement {
+  id        String               @id @default(cuid())
+  title     String
+  body      String
+  audience  AnnouncementAudience @default(ALL)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+
+  @@index([audience, startsAt, endsAt])
+}
+
+model Coupon {
+  id          String     @id @default(cuid())
+  code        String     @unique
+  type        CouponType
+  value       Int
+  minAmount   Int        @default(0)
+  maxDiscount Int?
+  validFrom   DateTime
+  validTo     DateTime
+  usageLimit  Int?
+  usedCount   Int        @default(0)
+  createdAt   DateTime   @default(now())
+
+  @@index([validFrom, validTo])
+}
+
+model BookingModification {
+  id             String                    @id @default(cuid())
+  bookingId      String
+  requestedBy    String
+  changes        Json
+  status         BookingModificationStatus @default(PENDING)
+  fareDifference Int                       @default(0)
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
+
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  requester User    @relation("ModificationRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
+
+  @@index([bookingId, status])
+}
+
+model Rating {
+  id        String   @id @default(cuid())
+  bookingId String
+  userId    String
+  vendorId  String?
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user    User    @relation("AgentRatings", fields: [userId], references: [id], onDelete: Cascade)
+  vendor  Vendor? @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([vendorId, createdAt])
+}
+
+model StaffPermission {
+  id         String   @id @default(cuid())
+  userId     String
+  permission String
+  grantedBy  String?
+  createdAt  DateTime @default(now())
+
+  user    User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grantor User? @relation("PermissionGrantedBy", fields: [grantedBy], references: [id], onDelete: SetNull)
+
+  @@unique([userId, permission])
+  @@index([grantedBy])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  updater User? @relation("SettingUpdater", fields: [updatedBy], references: [id], onDelete: SetNull)
+}
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([phone, expiresAt])
+}

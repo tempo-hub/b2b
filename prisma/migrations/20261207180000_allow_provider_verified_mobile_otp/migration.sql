@@ -1,0 +1,1 @@
+ALTER TABLE "OtpChallenge" ALTER COLUMN "otpHash" DROP NOT NULL;

@@ -1,0 +1,1 @@
+ALTER TABLE "User" ALTER COLUMN "gstNumber" DROP NOT NULL;
