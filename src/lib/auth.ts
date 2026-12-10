@@ -27,6 +27,18 @@ export async function createSessionToken(userId: string, rememberMe = true) {
     .sign(getSigningKey());
 }
 
+export async function createAdminSessionToken(
+  email: string,
+  rememberMe = true,
+) {
+  return new SignJWT({ admin: true })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(email)
+    .setIssuedAt()
+    .setExpirationTime(rememberMe ? `${sessionDurationSeconds}s` : "1d")
+    .sign(getSigningKey());
+}
+
 export function setSessionCookie(
   response: NextResponse,
   token: string,
@@ -51,7 +63,7 @@ export function clearSessionCookie(response: NextResponse) {
   });
 }
 
-export async function getSessionUserId() {
+async function getSessionPayload() {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!token) {
     return null;
@@ -62,8 +74,22 @@ export async function getSessionUserId() {
     const { payload } = await jwtVerify(token, key, {
       algorithms: ["HS256"],
     });
-    return typeof payload.sub === "string" ? payload.sub : null;
+    return payload;
   } catch {
     return null;
   }
+}
+
+export async function getSessionUserId() {
+  const payload = await getSessionPayload();
+  return payload && payload.admin !== true && typeof payload.sub === "string"
+    ? payload.sub
+    : null;
+}
+
+export async function getSessionAdminEmail() {
+  const payload = await getSessionPayload();
+  return payload?.admin === true && typeof payload.sub === "string"
+    ? payload.sub
+    : null;
 }

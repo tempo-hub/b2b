@@ -74,20 +74,11 @@ export async function GET(request: Request) {
       passengerPhone: true,
       total: true,
       vehicleType: { select: { name: true } },
-      assignments: {
-        orderBy: { assignedAt: "desc" },
-        take: 1,
-        select: {
-          driver: { select: { name: true, phone: true } },
-          vehicle: { select: { regNo: true } },
-        },
-      },
     },
   });
 
   return NextResponse.json({
     bookings: bookings.map((booking) => {
-      const assignment = booking.assignments[0];
       return {
         id: booking.id,
         tripId: booking.bookingNo,
@@ -110,9 +101,6 @@ export async function GET(request: Request) {
         customerPhone: booking.passengerPhone,
         cabCategory: booking.vehicleType.name,
         fare: booking.total / 100,
-        driverName: assignment?.driver.name,
-        driverPhone: assignment?.driver.phone,
-        vehicleNumber: assignment?.vehicle.regNo,
       };
     }),
   });

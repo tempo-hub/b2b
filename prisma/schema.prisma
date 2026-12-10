@@ -15,8 +15,6 @@ enum OtpChannel {
 
 enum UserRole {
   AGENT
-  VENDOR
-  ADMIN
 }
 
 enum UserStatus {
@@ -29,24 +27,6 @@ enum KycStatus {
   IN_REVIEW
   VERIFIED
   REJECTED
-}
-
-enum VendorStatus {
-  PENDING
-  ACTIVE
-  SUSPENDED
-}
-
-enum VehicleStatus {
-  ACTIVE
-  INACTIVE
-  MAINTENANCE
-}
-
-enum DriverStatus {
-  ACTIVE
-  INACTIVE
-  SUSPENDED
 }
 
 enum TripType {
@@ -107,7 +87,6 @@ enum TicketPriority {
 enum AnnouncementAudience {
   ALL
   AGENTS
-  VENDORS
 }
 
 enum CouponType {
@@ -142,7 +121,6 @@ model User {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
-  vendor                  Vendor?
   parentUser              User?                 @relation("UserHierarchy", fields: [parentUserId], references: [id], onDelete: SetNull)
   childUsers              User[]                @relation("UserHierarchy")
   bookings                Booking[]             @relation("AgentBookings")
@@ -163,6 +141,11 @@ model User {
   @@index([parentUserId])
 }
 
+model AdminLogin {
+  email        String @id
+  passwordHash String
+}
+
 model OtpChallenge {
   id          String     @id @default(cuid())
   channel     OtpChannel
@@ -177,25 +160,6 @@ model OtpChallenge {
   @@index([expiresAt])
 }
 
-model Vendor {
-  id          String       @id @default(cuid())
-  userId      String       @unique
-  companyName String
-  gstNumber   String?
-  bankDetails Json?
-  rating      Float        @default(0)
-  status      VendorStatus @default(PENDING)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  vehicles  Vehicle[]
-  drivers   Driver[]
-  rateCards RateCard[]
-  bookings  Booking[]
-  ratings   Rating[]
-}
-
 model VehicleType {
   id        String   @id @default(cuid())
   name      String   @unique
@@ -205,43 +169,7 @@ model VehicleType {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  vehicles  Vehicle[]
-  rateCards RateCard[]
-  bookings  Booking[]
-}
-
-model Vehicle {
-  id            String        @id @default(cuid())
-  vendorId      String
-  vehicleTypeId String
-  regNo         String        @unique
-  documents     Json?
-  status        VehicleStatus @default(ACTIVE)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-
-  vendor      Vendor              @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  vehicleType VehicleType         @relation(fields: [vehicleTypeId], references: [id], onDelete: Restrict)
-  assignments BookingAssignment[]
-
-  @@index([vendorId, status])
-  @@index([vehicleTypeId])
-}
-
-model Driver {
-  id        String       @id @default(cuid())
-  vendorId  String
-  name      String
-  phone     String
-  licenseNo String       @unique
-  status    DriverStatus @default(ACTIVE)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-
-  vendor      Vendor              @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  assignments BookingAssignment[]
-
-  @@index([vendorId, status])
+  bookings Booking[]
 }
 
 model City {
@@ -272,34 +200,9 @@ model Route {
 
   fromCity   City        @relation("RouteFromCity", fields: [fromCityId], references: [id], onDelete: Restrict)
   toCity     City        @relation("RouteToCity", fields: [toCityId], references: [id], onDelete: Restrict)
-  rateCards  RateCard[]
   taxesTolls TaxesTolls?
 
   @@index([fromCityId, toCityId])
-}
-
-model RateCard {
-  id              String    @id @default(cuid())
-  vendorId        String
-  vehicleTypeId   String
-  tripType        TripType
-  routeId         String?
-  baseFare        Int
-  perKm           Int
-  minKmPerDay     Int       @default(0)
-  driverAllowance Int       @default(0)
-  nightCharge     Int       @default(0)
-  validFrom       DateTime
-  validTo         DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  vendor      Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  vehicleType VehicleType @relation(fields: [vehicleTypeId], references: [id], onDelete: Restrict)
-  route       Route?      @relation(fields: [routeId], references: [id], onDelete: SetNull)
-
-  @@index([routeId, vehicleTypeId])
-  @@index([vendorId, vehicleTypeId, tripType])
 }
 
 model TaxesTolls {
@@ -317,7 +220,6 @@ model Booking {
   id             String        @id @default(cuid())
   bookingNo      String        @unique
   userId         String
-  vendorId       String?
   vehicleTypeId  String
   tripType       TripType
   pickup         String
@@ -336,9 +238,7 @@ model Booking {
   updatedAt      DateTime      @updatedAt
 
   user           User                  @relation("AgentBookings", fields: [userId], references: [id], onDelete: Restrict)
-  vendor         Vendor?               @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   vehicleType    VehicleType           @relation(fields: [vehicleTypeId], references: [id], onDelete: Restrict)
-  assignments    BookingAssignment[]
   payments       Payment[]
   invoices       Invoice[]
   cancellation   Cancellation?
@@ -347,23 +247,6 @@ model Booking {
   ratings        Rating[]
 
   @@index([userId, status, createdAt])
-  @@index([vendorId, status, createdAt])
-}
-
-model BookingAssignment {
-  id         String   @id @default(cuid())
-  bookingId  String
-  vehicleId  String
-  driverId   String
-  assignedAt DateTime @default(now())
-
-  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
-  driver  Driver  @relation(fields: [driverId], references: [id], onDelete: Restrict)
-
-  @@index([bookingId])
-  @@index([vehicleId])
-  @@index([driverId])
 }
 
 model Wallet {
@@ -589,17 +472,14 @@ model Rating {
   id        String   @id @default(cuid())
   bookingId String
   userId    String
-  vendorId  String?
   score     Int
   comment   String?
   createdAt DateTime @default(now())
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   user    User    @relation("AgentRatings", fields: [userId], references: [id], onDelete: Cascade)
-  vendor  Vendor? @relation(fields: [vendorId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
-  @@index([vendorId, createdAt])
 }
 
 model StaffPermission {

@@ -483,10 +483,10 @@ export default function ManageBookingsPage() {
                         <p className="text-xs font-bold text-slate-900">
                           {booking.driverName
                             ? `${booking.driverName} (${booking.vehicleNumber})`
-                            : "Driver assignment pending"}
+                            : "Driver details not available yet"}
                         </p>
                         <p className="mt-0.5 text-xs text-slate-500">
-                          {booking.driverPhone || "Assigned 2 hrs before pickup"}
+                          {booking.driverPhone || "Contact support for assistance"}
                         </p>
                       </div>
                     </div>

@@ -1,3 +1,4 @@
+export const instant = false;
 import PortalHeader from "@/components/layout/PortalHeader";
 import { requirePortalUser } from "@/lib/portal-auth";
 

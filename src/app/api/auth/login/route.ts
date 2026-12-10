@@ -1,6 +1,11 @@
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
-import { assertAuthConfigured, createSessionToken, setSessionCookie } from "@/lib/auth";
+import {
+  assertAuthConfigured,
+  createAdminSessionToken,
+  createSessionToken,
+  setSessionCookie,
+} from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(request: Request) {
@@ -15,20 +20,41 @@ export async function POST(request: Request) {
     typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
   const password = typeof data.password === "string" ? data.password : "";
   const rememberMe = data.rememberMe === true;
+  const adminLogin = data.adminLogin === true;
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length === 0) {
     return NextResponse.json({ error: "Enter a valid email and password." }, { status: 400 });
   }
 
-  const user = await prisma.user.findUnique({
-    where: { email },
+  if (adminLogin) {
+    const admin = await prisma.adminLogin.findUnique({
+      where: { email },
+      select: { email: true, passwordHash: true },
+    });
+    if (!admin || !(await bcrypt.compare(password, admin.passwordHash))) {
+      return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
+    }
+
+    const response = NextResponse.json({
+      user: { email: admin.email },
+      redirectTo: "/admin",
+    });
+    setSessionCookie(
+      response,
+      await createAdminSessionToken(admin.email, rememberMe),
+      rememberMe,
+    );
+    return response;
+  }
+
+  const user = await prisma.user.findFirst({
+    where: { email, role: "AGENT" },
     select: {
       id: true,
       firstName: true,
       lastName: true,
       email: true,
       passwordHash: true,
-      role: true,
       status: true,
     },
   });
@@ -40,12 +66,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
   }
 
-  const redirectTo =
-    user.role === "ADMIN"
-      ? "/admin"
-      : user.role === "VENDOR"
-        ? "/vendor"
-        : "/dashboard";
   const response = NextResponse.json({
     user: {
       id: user.id,
@@ -53,7 +73,7 @@ export async function POST(request: Request) {
       lastName: user.lastName,
       email: user.email,
     },
-    redirectTo,
+    redirectTo: "/dashboard",
   });
   setSessionCookie(
     response,

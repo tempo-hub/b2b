@@ -35,7 +35,7 @@ export default function LoginPage() {
       }
 
       const redirectTo =
-        result?.redirectTo === "/admin" || result?.redirectTo === "/vendor"
+        result?.redirectTo === "/admin"
           ? result.redirectTo
           : "/dashboard";
       router.replace(redirectTo);

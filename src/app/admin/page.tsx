@@ -1,6 +1,6 @@
+export const instant = false;
 import {
   Activity,
-  Building2,
   CarFront,
   CircleDollarSign,
   Users,
@@ -23,8 +23,6 @@ export default async function AdminDashboardPage() {
   const [
     users,
     agents,
-    vendors,
-    activeVendors,
     bookings,
     activeBookings,
     bookingValue,
@@ -32,8 +30,6 @@ export default async function AdminDashboardPage() {
   ] = await Promise.all([
     prisma.user.count(),
     prisma.user.count({ where: { role: "AGENT" } }),
-    prisma.vendor.count(),
-    prisma.vendor.count({ where: { status: "ACTIVE" } }),
     prisma.booking.count(),
     prisma.booking.count({
       where: {
@@ -56,7 +52,6 @@ export default async function AdminDashboardPage() {
         status: true,
         createdAt: true,
         user: { select: { companyName: true } },
-        vendor: { select: { companyName: true } },
       },
     }),
   ]);
@@ -71,25 +66,19 @@ export default async function AdminDashboardPage() {
           Admin dashboard
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Live account, fleet, and booking totals from the platform database.
+          Live account and booking totals from the platform database.
         </p>
       </div>
 
       <section
         aria-label="Platform metrics"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
       >
         <PortalMetricCard
           label="Users"
           value={users.toLocaleString("en-IN")}
           detail={`${agents.toLocaleString("en-IN")} agent accounts`}
           icon={<Users className="h-5 w-5" />}
-        />
-        <PortalMetricCard
-          label="Vendors"
-          value={vendors.toLocaleString("en-IN")}
-          detail={`${activeVendors.toLocaleString("en-IN")} active`}
-          icon={<Building2 className="h-5 w-5" />}
         />
         <PortalMetricCard
           label="Bookings"
@@ -118,7 +107,7 @@ export default async function AdminDashboardPage() {
               <tr>
                 <th className="px-5 py-3">Booking</th>
                 <th className="px-5 py-3">Route</th>
-                <th className="px-5 py-3">Agent / vendor</th>
+                <th className="px-5 py-3">Agent</th>
                 <th className="px-5 py-3">Status</th>
                 <th className="px-5 py-3 text-right">Fare</th>
               </tr>
@@ -139,9 +128,6 @@ export default async function AdminDashboardPage() {
                   </td>
                   <td className="px-5 py-3.5">
                     <p className="text-slate-700">{booking.user.companyName}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {booking.vendor?.companyName ?? "Not assigned"}
-                    </p>
                   </td>
                   <td className="px-5 py-3.5">
                     <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">

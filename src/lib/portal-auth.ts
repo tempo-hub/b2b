@@ -1,9 +1,36 @@
 import { redirect } from "next/navigation";
-import { getSessionUserId } from "@/lib/auth";
+import { getSessionAdminEmail, getSessionUserId } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import type { UserRole } from "@prisma/client";
 
-export async function requirePortalUser(role: UserRole) {
+type PortalRole = "ADMIN" | UserRole;
+
+export async function requirePortalUser(role: PortalRole) {
+  if (role === "ADMIN") {
+    const email = await getSessionAdminEmail();
+    if (!email) {
+      redirect("/admin-login");
+    }
+
+    const admin = await prisma.adminLogin.findUnique({
+      where: { email },
+      select: { email: true },
+    });
+    if (!admin) {
+      redirect("/admin-login");
+    }
+
+    return {
+      id: admin.email,
+      firstName: "Admin",
+      lastName: "",
+      email: admin.email,
+      companyName: "Admin",
+      role: "ADMIN" as const,
+      status: "ACTIVE" as const,
+    };
+  }
+
   const userId = await getSessionUserId();
   if (!userId) {
     redirect("/login");
@@ -27,13 +54,7 @@ export async function requirePortalUser(role: UserRole) {
   }
 
   if (user.role !== role) {
-    redirect(
-      user.role === "ADMIN"
-        ? "/admin"
-        : user.role === "VENDOR"
-          ? "/vendor"
-          : "/dashboard",
-    );
+    redirect("/dashboard");
   }
 
   return user;

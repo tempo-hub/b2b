@@ -32,21 +32,22 @@ session; `GET /api/auth/session` returns the current user and
 The public homepage uses the public header/footer; `/login` and `/register` use
 the auth layout without them. Successful auth redirects to `/dashboard`, which
 uses the agent header/footer and checks the signed session on the server.
+Admins can sign in at `/admin-login`; credentials are verified against the
+separate `AdminLogin` table and do not use agent accounts.
 
 OTP codes are stored as keyed hashes, expire after 5 minutes, and are limited
 to five verification attempts. Registration is rejected until both contact
 channels are verified.
 
-## Agent, vendor, and admin portals
+## Agent and admin portals
 
-The Prisma domain schema includes user accounts, vendors, fleets, routes, rate
-cards, bookings, wallets, payments, and the supporting dashboard tables.
+The Prisma domain schema includes user accounts, bookings, wallets, payments,
+and the supporting dashboard tables.
 Agent profile and booking ownership use `User` directly. Monetary columns are
 integer paise. New agent registration creates a user and zero-balance wallet.
-The `/admin` and `/vendor` dashboards show live database totals, and each portal
-checks the account role and active status on the server. This first portal
-release provides dashboard views; user and vendor provisioning is done by a
-trusted operator in the database.
+The `/admin` dashboard shows live database totals, and each portal checks the
+account role and active status on the server. This first portal release provides
+dashboard views; user provisioning is done by a trusted operator in the database.
 
 The migration that removes the legacy `Agent` table copies its address, KYC,
 credit-limit, and parent-account fields to `User`. It intentionally deletes
@@ -73,29 +74,6 @@ PostgreSQL:
 UPDATE "User"
 SET "role" = 'ADMIN'::"UserRole"
 WHERE "email" = 'admin@example.com' AND "status" = 'ACTIVE'::"UserStatus";
-```
-
-To provision an existing active account as a vendor, create its vendor profile
-in the same transaction:
-
-```sql
-BEGIN;
-
-UPDATE "User"
-SET "role" = 'VENDOR'::"UserRole"
-WHERE "email" = 'vendor@example.com' AND "status" = 'ACTIVE'::"UserStatus";
-
-INSERT INTO "Vendor" (
-  "id", "userId", "companyName", "rating", "status", "createdAt", "updatedAt"
-)
-SELECT
-  'vendor_' || md5("id"), "id", "companyName", 0,
-  'ACTIVE'::"VendorStatus", CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-FROM "User"
-WHERE "email" = 'vendor@example.com' AND "role" = 'VENDOR'::"UserRole"
-ON CONFLICT ("userId") DO NOTHING;
-
-COMMIT;
 ```
 
 Apply the new migration only after reviewing it for the target database. The
