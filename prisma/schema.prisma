@@ -161,16 +161,25 @@ model OtpChallenge {
 }
 
 model VehicleType {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  seats     Int
-  luggage   Int
-  image     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  name               String   @unique // e.g., "Hatchback", "Sedan", "SUV"
+  modelsLabel        String   @default("") // e.g., "Wagonr, Swift"
+  similarSuffix      String   @default("or similar")
+  subTitle           String   @default("") // e.g., "Compact Car"
+  seats              Int
+  luggage            Int
+  isAc               Boolean  @default(true)
+  image              String?
+  rating             Float    @default(4.5)
+  ratingsCount       Int      @default(0) // e.g., 20840
+  recentBookingsText String?  // e.g., "20+ people booked this cab in last 7 days"
+  pricePerKm         Float    @default(0) // Rate per km in INR (e.g., 12, 14.5)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   bookings Booking[]
-}
+} 
 
 model City {
   id        String   @id @default(cuid())

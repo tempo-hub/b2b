@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   RefreshCw,
@@ -18,23 +19,39 @@ import {
 type TripTab = "ONE_WAY" | "ROUND_TRIP" | "LOCAL" | "AIRPORT";
 type AirportTripType = "DROP_TO_AIRPORT" | "PICKUP_FROM_AIRPORT";
 
-interface HeroCabSearchProps {
-  agentName?: string;
+export interface SearchableCityOption {
+  id: string;
+  name: string;
+  state: string;
 }
 
-export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps) {
+interface HeroCabSearchProps {
+  agentName?: string;
+  cities?: SearchableCityOption[];
+}
+
+export default function HeroCabSearch({
+  agentName = "John",
+  cities = [],
+}: HeroCabSearchProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<TripTab>("ONE_WAY");
+  const [formError, setFormError] = useState("");
+
+  // Default to first two saved cities if available, otherwise fallback
+  const defaultFrom = cities[0]?.name ?? "Ayodhya";
+  const defaultTo = cities[1]?.name ?? "Lucknow";
 
   // Outstation (One Way / Round Trip) state
-  const [fromCity, setFromCity] = useState("Mumbai, Maharashtra");
-  const [toCity, setToCity] = useState("Bangalore, Karnataka");
+  const [fromCity, setFromCity] = useState(defaultFrom);
+  const [toCity, setToCity] = useState(defaultTo);
   const [extraCities, setExtraCities] = useState<string[]>([]);
-  const [pickupDate, setPickupDate] = useState("2026-12-09");
+  const [pickupDate, setPickupDate] = useState("2026-12-10");
   const [pickupTime, setPickupTime] = useState("18:00");
-  const [returnDate, setReturnDate] = useState("2026-12-10");
+  const [returnDate, setReturnDate] = useState("2026-12-11");
 
   // Local state
-  const [localCity, setLocalCity] = useState("Mumbai, Maharashtra");
+  const [localCity, setLocalCity] = useState(defaultFrom);
 
   // Airport state
   const [airportTripType, setAirportTripType] =
@@ -42,7 +59,6 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
   const [airportAddress, setAirportAddress] = useState("");
   const [airportName, setAirportName] = useState("");
 
-  // Dynamic time-of-day greeting
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return "Good morning";
@@ -69,7 +85,11 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
     return `${String(hour12).padStart(2, "0")}:${mStr} ${ampm}`;
   };
 
+  // Strip ", State" if user selected a "City, State" datalist entry so DB lookup matches `City.name`
+  const normalizeCityName = (raw: string) => raw.split(",")[0].trim();
+
   const handleSwapCities = () => {
+    setFormError("");
     setFromCity(toCity);
     setToCity(fromCity);
   };
@@ -88,21 +108,60 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
 
   const handleExploreCabs = (e: React.FormEvent) => {
     e.preventDefault();
-    const payload = {
+    setFormError("");
+
+    const params = new URLSearchParams({
       tripType: activeTab,
-      fromCity,
-      toCity,
-      extraCities,
-      localCity,
-      airportTripType,
-      airportAddress,
-      airportName,
-      pickupDate,
-      pickupTime,
-      returnDate: activeTab === "ROUND_TRIP" ? returnDate : undefined,
-    };
-    console.log("Searching cabs:", payload);
-    // Navigate to search results page: router.push(...)
+      date: pickupDate,
+      time: pickupTime,
+    });
+
+    if (activeTab === "ONE_WAY" || activeTab === "ROUND_TRIP") {
+      const cleanFrom = normalizeCityName(fromCity);
+      const cleanTo = normalizeCityName(toCity);
+
+      if (!cleanFrom || !cleanTo) {
+        setFormError("Please enter both pickup and destination cities.");
+        return;
+      }
+
+      params.set("from", cleanFrom);
+      params.set("to", cleanTo);
+
+      if (activeTab === "ROUND_TRIP" && returnDate) {
+        params.set("returnDate", returnDate);
+      }
+
+      const validStops = extraCities
+        .map(normalizeCityName)
+        .filter(Boolean);
+      if (validStops.length > 0) {
+        params.set("stops", validStops.join(","));
+      }
+    } else if (activeTab === "LOCAL") {
+      const cleanLocal = normalizeCityName(localCity);
+      if (!cleanLocal) {
+        setFormError("Please select a city for local rental.");
+        return;
+      }
+      params.set("from", cleanLocal);
+      params.set("to", cleanLocal);
+    } else if (activeTab === "AIRPORT") {
+      if (!airportAddress.trim() || !airportName.trim()) {
+        setFormError("Please enter both address and airport details.");
+        return;
+      }
+      if (airportTripType === "DROP_TO_AIRPORT") {
+        params.set("from", normalizeCityName(airportAddress));
+        params.set("to", airportName.trim());
+      } else {
+        params.set("from", airportName.trim());
+        params.set("to", normalizeCityName(airportAddress));
+      }
+      params.set("airportMode", airportTripType);
+    }
+
+    router.push(`/cabs?${params.toString()}`);
   };
 
   const tabs: { id: TripTab; label: string; icon: React.ReactNode }[] = [
@@ -130,9 +189,17 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
 
   return (
     <section className="relative w-full pb-12">
+      {/* Shared Datalist of Active Database Cities */}
+      <datalist id="b2bcab-city-options">
+        {cities.map((c) => (
+          <option key={c.id} value={c.name}>
+            {c.name}, {c.state}
+          </option>
+        ))}
+      </datalist>
+
       {/* Dark Navy Hero Banner with Bottom Skyline Accent */}
       <div className="relative overflow-hidden rounded-b-3xl bg-gradient-to-b from-[#011c48] via-[#042b6b] to-[#083b8c] pt-9 pb-36">
-        {/* Decorative warm city lights glow along bottom edges */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-amber-500/20 via-sky-400/10 to-transparent"
@@ -157,7 +224,10 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setFormError("");
+                  setActiveTab(tab.id);
+                }}
                 className={`group relative flex items-center gap-2 rounded-t-xl px-4 py-2.5 text-sm font-semibold transition-all sm:px-5 sm:py-3 ${
                   isActive
                     ? "z-20 bg-white text-[#072654] shadow-[0_-2px_10px_rgba(0,0,0,0.08)]"
@@ -184,8 +254,16 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
           onSubmit={handleExploreCabs}
           className="relative rounded-2xl bg-white p-5 pb-14 shadow-[0_14px_40px_rgba(7,38,84,0.12)] ring-1 ring-slate-200/80 sm:p-6 sm:pb-16"
         >
-          {/* Subtle Grayscale Indian Monuments Watermark at Bottom of Card */}
           <CardSkylineWatermark />
+
+          {formError && (
+            <p
+              role="alert"
+              className="relative z-10 mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700"
+            >
+              {formError}
+            </p>
+          )}
 
           {/* ==================== TAB 1 & 2: ONE WAY / ROUND TRIP ==================== */}
           {(activeTab === "ONE_WAY" || activeTab === "ROUND_TRIP") && (
@@ -204,6 +282,7 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                       </label>
                       <input
                         type="text"
+                        list="b2bcab-city-options"
                         value={fromCity}
                         onChange={(e) => setFromCity(e.target.value)}
                         placeholder="Enter pickup city"
@@ -245,6 +324,7 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                       </label>
                       <input
                         type="text"
+                        list="b2bcab-city-options"
                         value={toCity}
                         onChange={(e) => setToCity(e.target.value)}
                         placeholder="Enter destination city"
@@ -276,7 +356,7 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                 </div>
               </div>
 
-              {/* Optional Multi-City Stops when "+ ADD CITY" is clicked */}
+              {/* Optional Multi-City Stops */}
               {extraCities.length > 0 && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {extraCities.map((city, idx) => (
@@ -292,6 +372,7 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                           </span>
                           <input
                             type="text"
+                            list="b2bcab-city-options"
                             value={city}
                             onChange={(e) =>
                               handleUpdateExtraCity(idx, e.target.value)
@@ -319,7 +400,6 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                   activeTab === "ROUND_TRIP" ? "md:grid-cols-3" : "md:grid-cols-2"
                 }`}
               >
-                {/* PICKUP DATE */}
                 <DatePickerBox
                   label="PICKUP DATE"
                   value={pickupDate}
@@ -328,7 +408,6 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                   accent="sky"
                 />
 
-                {/* PICKUP TIME */}
                 <TimePickerBox
                   label="PICKUP TIME"
                   value={pickupTime}
@@ -336,7 +415,6 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                   onChange={setPickupTime}
                 />
 
-                {/* RETURN DATE (Round Trip only) */}
                 {activeTab === "ROUND_TRIP" && (
                   <DatePickerBox
                     label="RETURN DATE"
@@ -354,7 +432,6 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
           {/* ==================== TAB 3: LOCAL ==================== */}
           {activeTab === "LOCAL" && (
             <div className="relative z-10 space-y-4">
-              {/* Full-Width CITY Input */}
               <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-[#f8fafc]/60 px-3.5 py-2.5 transition focus-within:border-[#0284c7] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#0284c7]/15">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#bae6fd] bg-[#e0f2fe]/70 text-[#0284c7]">
@@ -366,6 +443,7 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                     </label>
                     <input
                       type="text"
+                      list="b2bcab-city-options"
                       value={localCity}
                       onChange={(e) => setLocalCity(e.target.value)}
                       placeholder="Select city for local rental"
@@ -385,7 +463,6 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                 )}
               </div>
 
-              {/* Row 2: PICK UP | PICK UP AT */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <DatePickerBox
                   label="PICK UP"
@@ -407,9 +484,7 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
           {/* ==================== TAB 4: AIRPORT ==================== */}
           {activeTab === "AIRPORT" && (
             <div className="relative z-10 space-y-4">
-              {/* Row 1: TRIP * | PICKUP ADDRESS * | DROP AIRPORT * */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-                {/* TRIP Dropdown (3 cols) */}
                 <div className="relative flex items-center rounded-xl border border-slate-200 bg-[#f8fafc]/60 px-3.5 py-2.5 transition focus-within:border-[#0284c7] focus-within:bg-white md:col-span-3">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#bae6fd] bg-[#e0f2fe]/70 text-[#0284c7]">
@@ -424,7 +499,7 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                           value={airportTripType}
                           onChange={(e) =>
                             setAirportTripType(
-                              e.target.value as AirportTripType
+                              e.target.value as AirportTripType,
                             )
                           }
                           className="w-full appearance-none bg-transparent pr-5 text-[15px] font-bold text-slate-900 focus:outline-none"
@@ -442,7 +517,6 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                   </div>
                 </div>
 
-                {/* PICKUP ADDRESS / DROP ADDRESS (5 cols) */}
                 <div className="flex items-center rounded-xl border border-slate-200 bg-[#f8fafc]/60 px-3.5 py-2.5 transition focus-within:border-[#f97316] focus-within:bg-white md:col-span-5">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#fed7aa] bg-[#fff7ed] text-[#f97316]">
@@ -457,16 +531,16 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                       </label>
                       <input
                         type="text"
+                        list="b2bcab-city-options"
                         value={airportAddress}
                         onChange={(e) => setAirportAddress(e.target.value)}
-                        placeholder="Start typing address"
+                        placeholder="Start typing city or address"
                         className="w-full truncate bg-transparent text-[15px] font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none"
                       />
                     </div>
                   </div>
                 </div>
 
-                {/* DROP AIRPORT / PICKUP AIRPORT (4 cols) */}
                 <div className="flex items-center rounded-xl border border-slate-200 bg-[#f8fafc]/60 px-3.5 py-2.5 transition focus-within:border-[#0284c7] focus-within:bg-white md:col-span-4">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#bae6fd] bg-[#e0f2fe]/70 text-[#0284c7]">
@@ -491,7 +565,6 @@ export default function HeroCabSearch({ agentName = "John" }: HeroCabSearchProps
                 </div>
               </div>
 
-              {/* Row 2: PICK UP | PICK UP AT */}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <DatePickerBox
                   label="PICK UP"

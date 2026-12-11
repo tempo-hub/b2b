@@ -15,7 +15,10 @@ export default async function AdminLayout({
         homeHref="/admin"
         portalName="Admin portal"
         userName={`${user.firstName} ${user.lastName}`}
-        links={[{ href: "/admin", label: "Overview" }]}
+        links={[{ href: "/admin", label: "Overview" },
+          { href: "/admin/vehicles", label: "Vehicles" },
+          { href: "/admin/locations", label: "Locations" },
+        ]}
       />
       {children}
     </div>
