@@ -1,8 +1,16 @@
 export const instant = false;
 
+import type { Metadata } from "next";
 import WalletManager from "@/components/wallet/WalletManager";
 import { requirePortalUser } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: "Agent Wallet",
+  description:
+    "Check your B2B Cab wallet balance and review recent wallet transactions.",
+  keywords: ["travel agent wallet", "B2B Cab wallet", "wallet transactions"],
+};
 
 export default async function AgentWalletPage() {
   const user = await requirePortalUser("AGENT");

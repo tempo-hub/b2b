@@ -1,10 +1,18 @@
 export const instant = false;
 
+import type { Metadata } from "next";
 import BookingsManager, {
   type AgentBookingItem,
 } from "@/components/bookings/BookingsManager";
 import { requirePortalUser } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: "Manage Cab Bookings",
+  description:
+    "View and manage your cab reservations, trip details, invoices, and booking status.",
+  keywords: ["manage cab bookings", "travel agent reservations", "cab trips"],
+};
 
 export default async function ManageBookingsPage() {
   const user = await requirePortalUser("AGENT");

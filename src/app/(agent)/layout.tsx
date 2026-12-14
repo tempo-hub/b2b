@@ -1,8 +1,20 @@
 export const instant = false;
+import type { Metadata } from "next";
 import AgentFooter from "@/components/layout/AgentFooter";
 import AgentHeader from "@/components/layout/AgentHeader";
 import { requirePortalUser } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: {
+    default: "Agent Portal",
+    template: "%s | Agent Portal | B2B Cab",
+  },
+  description:
+    "Manage cab bookings, reports, wallet, and account settings in the B2B Cab travel agent portal.",
+  keywords: ["B2B Cab agent portal", "travel agent booking dashboard"],
+  robots: { index: false, follow: false },
+};
 
 export default async function AgentLayout({
   children,

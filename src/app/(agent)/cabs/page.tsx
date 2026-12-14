@@ -1,10 +1,22 @@
 export const instant = false;
 
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CabResultsWorkspace from "@/components/cabs/CabResultsWorkspace";
 import { requirePortalUser } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
 import type { SearchCabOption, SearchRouteContext } from "@/types/cab-search";
+
+export const metadata: Metadata = {
+  title: "Search Inter-City Cabs",
+  description:
+    "Search available vehicles and fares for one-way, round-trip, and inter-city cab journeys across India.",
+  keywords: [
+    "search inter-city cabs",
+    "cab fares India",
+    "travel agent cab booking",
+  ],
+};
 
 interface CabSearchPageProps {
   searchParams: Promise<{

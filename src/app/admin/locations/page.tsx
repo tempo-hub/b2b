@@ -1,8 +1,16 @@
 export const instant = false;
 
+import type { Metadata } from "next";
 import LocationManager from "@/components/admin/LocationManager";
 import { requirePortalUser } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: "Manage Locations and Routes",
+  description:
+    "Manage the cities and inter-city routes served by the B2B Cab booking platform.",
+  keywords: ["cab service locations", "inter-city cab routes", "manage cab routes"],
+};
 
 export default async function AdminLocationsPage() {
   await requirePortalUser("ADMIN");

@@ -1,8 +1,16 @@
 export const instant = false;
 
+import type { Metadata } from "next";
 import VehicleManager from "@/components/admin/VehicleManager";
 import { requirePortalUser } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: "Manage Vehicles",
+  description:
+    "Manage vehicle categories, models, and pricing available on the B2B Cab platform.",
+  keywords: ["manage cab vehicles", "vehicle categories", "cab pricing"],
+};
 
 export default async function AdminVehiclesPage() {
   await requirePortalUser("ADMIN");

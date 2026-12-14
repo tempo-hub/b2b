@@ -1,4 +1,5 @@
 export const instant = false;
+import type { Metadata } from "next";
 import {
   Activity,
   CarFront,
@@ -8,6 +9,13 @@ import {
 import PortalMetricCard from "@/components/dashboard/PortalMetricCard";
 import { requirePortalUser } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: "Administration Dashboard",
+  description:
+    "Monitor B2B Cab platform activity, users, vehicles, and key business metrics.",
+  keywords: ["cab platform dashboard", "B2B Cab administration"],
+};
 
 function formatPaise(amount: number) {
   return new Intl.NumberFormat("en-IN", {

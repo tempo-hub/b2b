@@ -1,9 +1,17 @@
 export const instant = false;
 
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CabReviewWorkspace from "@/components/cabs/review/CabReviewWorkspace";
 import { requirePortalUser } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: "Review Cab Booking",
+  description:
+    "Review your selected cab, route, and trip details before confirming a booking.",
+  keywords: ["review cab booking", "confirm cab reservation", "cab trip details"],
+};
 
 interface CabReviewPageProps {
   searchParams: Promise<{

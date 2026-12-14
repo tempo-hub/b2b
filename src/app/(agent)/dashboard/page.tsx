@@ -1,5 +1,6 @@
 export const instant = false;
 
+import type { Metadata } from "next";
 import HeroCabSearch from "@/components/dashboard/HeroCabSearch";
 import PortalMetricCard from "@/components/dashboard/PortalMetricCard";
 import { requirePortalUser } from "@/lib/portal-auth";
@@ -10,6 +11,13 @@ import UpcomingTripsSection, {
 } from "@/components/dashboard/UpcomingTripsSection";
 import QuickActionsSection from "@/components/dashboard/QuickActionsSection";
 import { CalendarClock, Car, Wallet } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "Agent Dashboard",
+  description:
+    "View your cab booking activity, upcoming trips, wallet balance, and travel business metrics in one dashboard.",
+  keywords: ["travel agent dashboard", "cab booking dashboard", "B2B Cab"],
+};
 
 export default async function AgentDashboardPage() {
   const user = await requirePortalUser("AGENT");
