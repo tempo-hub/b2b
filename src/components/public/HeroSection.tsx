@@ -1,6 +1,32 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 
 export default function HeroSection() {
+  const pickupDateInput = useRef<HTMLInputElement>(null);
+  const pickupTimeInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const defaultPickup = new Date(Date.now() + 60 * 60 * 1000);
+    if (pickupDateInput.current) {
+      pickupDateInput.current.value = defaultPickup.toLocaleDateString("en-CA", {
+        timeZone: "Asia/Kolkata",
+      });
+    }
+    if (pickupTimeInput.current) {
+      pickupTimeInput.current.value = defaultPickup.toLocaleTimeString(
+        "en-GB",
+        {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+        },
+      );
+    }
+  }, []);
+
   return (
     <section className="relative w-full min-h-[540px] lg:min-h-[600px] flex items-center overflow-hidden bg-[#1e293b]">
       {/* Background Scenic Image */}
@@ -53,6 +79,29 @@ export default function HeroSection() {
             Book Round-Trip, One-Way, Airport Transfers, and Local rentals
             across 2,000+ cities. Confirmed rides, GST invoices, best prices.
           </p>
+
+          <div className="mb-8 grid max-w-lg grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="rounded-lg border border-white/20 bg-white/10 px-4 py-2.5 text-left backdrop-blur-md">
+              <span className="mb-1 block text-xs font-semibold text-slate-200">
+                Pickup date
+              </span>
+              <input
+                ref={pickupDateInput}
+                type="date"
+                className="w-full bg-transparent text-sm font-semibold text-white focus:outline-none"
+              />
+            </label>
+            <label className="rounded-lg border border-white/20 bg-white/10 px-4 py-2.5 text-left backdrop-blur-md">
+              <span className="mb-1 block text-xs font-semibold text-slate-200">
+                Pickup time
+              </span>
+              <input
+                ref={pickupTimeInput}
+                type="time"
+                className="w-full bg-transparent text-sm font-semibold text-white focus:outline-none"
+              />
+            </label>
+          </div>
 
           {/* CTA Buttons */}
           <div className="flex flex-wrap items-center gap-3.5 mb-12">

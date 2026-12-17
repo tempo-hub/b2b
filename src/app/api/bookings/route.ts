@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { TripType } from "@prisma/client";
 import { requirePortalUser } from "@/lib/portal-auth";
 import { prisma } from "@/lib/prisma";
+import { sendWhatsAppText } from "@/lib/whatsapp";
 
 function parseTripType(raw: unknown): TripType {
   const val = typeof raw === "string" ? raw.toUpperCase() : "";
@@ -118,7 +119,9 @@ export async function POST(req: NextRequest) {
     const pickupDateStr =
       typeof body.pickupDate === "string" && body.pickupDate
         ? body.pickupDate
-        : "2026-12-13";
+        : new Date(Date.now() + 24 * 60 * 60 * 1000)
+            .toISOString()
+            .slice(0, 10);
     const pickupTimeStr =
       typeof body.pickupTime === "string" && body.pickupTime
         ? body.pickupTime
@@ -198,6 +201,39 @@ export async function POST(req: NextRequest) {
 
       return { booking, invoice };
     });
+
+    // Send WhatsApp booking confirmation after database transaction succeeds
+    const agent = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { firstName: true, mobile: true, companyName: true },
+    });
+
+    const totalRupees = Math.round(totalPaise / 100).toLocaleString("en-IN");
+    const formattedPickup = pickupTime.toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    if (agent?.mobile) {
+      await sendWhatsAppText({
+        to: agent.mobile,
+        message:
+          `B2B CAB Booking Confirmed: ${result.booking.bookingNo} (${fromCity} → ${toCity}) on ${formattedPickup}. ` +
+          `Passenger: ${passengerName} (${passengerPhone}). Net Paid: ₹${totalRupees}.`,
+      });
+    }
+
+    if (process.env.ADMIN_WHATSAPP_NUMBER) {
+      await sendWhatsAppText({
+        to: process.env.ADMIN_WHATSAPP_NUMBER,
+        message:
+          `New B2B Booking: ${result.booking.bookingNo} by ${agent?.companyName || agent?.firstName || "Agent"} ` +
+          `(${fromCity} → ${toCity} on ${formattedPickup}). Amount: ₹${totalRupees}.`,
+      });
+    }
 
     return NextResponse.json(result, { status: 201 });
   } catch (error: unknown) {

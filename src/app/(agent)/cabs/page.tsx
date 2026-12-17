@@ -83,6 +83,7 @@ export default async function CabSearchPage({
       where: {
         fromCityId: fromCityRecord.id,
         toCityId: toCityRecord.id,
+        isActive: true,
       },
       include: { taxesTolls: true },
     });
@@ -142,9 +143,7 @@ export default async function CabSearchPage({
       rating: vt.rating,
       ratingsCount: vt.ratingsCount,
       pricePerKm: vt.pricePerKm,
-      extraKmFare: pricingAvailable
-        ? Number((ratePerKm + 2).toFixed(1))
-        : 0,
+      extraKmFare: vt.extraKmRate ?? Number((ratePerKm + 2).toFixed(1)),
       fuelType: vt.name.toLowerCase().includes("suv")
         ? "Diesel with refill breaks"
         : "CNG with refill breaks",

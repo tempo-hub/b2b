@@ -19,9 +19,25 @@ export const metadata: Metadata = {
   keywords: ["travel agent dashboard", "cab booking dashboard", "B2B Cab"],
 };
 
+function getIndiaDateInputValue(date: Date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 export default async function AgentDashboardPage() {
   const user = await requirePortalUser("AGENT");
   const now = new Date();
+  const initialPickupDate = getIndiaDateInputValue(
+    new Date(now.getTime() + 24 * 60 * 60 * 1000),
+  );
 
   const [totalBookings, value, bookings, wallet, activeCities] =
     await Promise.all([
@@ -88,7 +104,11 @@ export default async function AgentDashboardPage() {
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-8">
-      <HeroCabSearch agentName={user.firstName} cities={activeCities} />
+      <HeroCabSearch
+        agentName={user.firstName}
+        cities={activeCities}
+        initialPickupDate={initialPickupDate}
+      />
 
       <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 px-4 pt-6 sm:grid-cols-3">
         <PortalMetricCard

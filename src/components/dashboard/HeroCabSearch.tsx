@@ -28,11 +28,13 @@ export interface SearchableCityOption {
 interface HeroCabSearchProps {
   agentName?: string;
   cities?: SearchableCityOption[];
+  initialPickupDate: string;
 }
 
 export default function HeroCabSearch({
   agentName = "John",
   cities = [],
+  initialPickupDate,
 }: HeroCabSearchProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<TripTab>("ONE_WAY");
@@ -46,9 +48,13 @@ export default function HeroCabSearch({
   const [fromCity, setFromCity] = useState(defaultFrom);
   const [toCity, setToCity] = useState(defaultTo);
   const [extraCities, setExtraCities] = useState<string[]>([]);
-  const [pickupDate, setPickupDate] = useState("2026-12-10");
+  const [pickupDate, setPickupDate] = useState(initialPickupDate);
   const [pickupTime, setPickupTime] = useState("18:00");
-  const [returnDate, setReturnDate] = useState("2026-12-11");
+  const [returnDate, setReturnDate] = useState(() => {
+    const [year, month, day] = initialPickupDate.split("-").map(Number);
+    const nextDate = new Date(Date.UTC(year, month - 1, day + 1));
+    return nextDate.toISOString().slice(0, 10);
+  });
 
   // Local state
   const [localCity, setLocalCity] = useState(defaultFrom);
@@ -64,25 +70,6 @@ export default function HeroCabSearch({
     if (hour < 12) return "Good morning";
     if (hour < 17) return "Good afternoon";
     return "Good evening";
-  };
-
-  const formatDisplayDate = (isoDate: string) => {
-    if (!isoDate) return "Select date";
-    const date = new Date(`${isoDate}T00:00:00`);
-    return date.toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  };
-
-  const formatDisplayTime = (time24: string) => {
-    if (!time24) return "Select time";
-    const [hStr, mStr] = time24.split(":");
-    const hour = parseInt(hStr, 10);
-    const ampm = hour >= 12 ? "PM" : "AM";
-    const hour12 = hour % 12 || 12;
-    return `${String(hour12).padStart(2, "0")}:${mStr} ${ampm}`;
   };
 
   // Strip ", State" if user selected a "City, State" datalist entry so DB lookup matches `City.name`
@@ -403,7 +390,6 @@ export default function HeroCabSearch({
                 <DatePickerBox
                   label="PICKUP DATE"
                   value={pickupDate}
-                  displayValue={formatDisplayDate(pickupDate)}
                   onChange={setPickupDate}
                   accent="sky"
                 />
@@ -411,7 +397,6 @@ export default function HeroCabSearch({
                 <TimePickerBox
                   label="PICKUP TIME"
                   value={pickupTime}
-                  displayValue={formatDisplayTime(pickupTime)}
                   onChange={setPickupTime}
                 />
 
@@ -420,7 +405,6 @@ export default function HeroCabSearch({
                     label="RETURN DATE"
                     required
                     value={returnDate}
-                    displayValue={formatDisplayDate(returnDate)}
                     onChange={setReturnDate}
                     accent="orange"
                   />
@@ -467,14 +451,12 @@ export default function HeroCabSearch({
                 <DatePickerBox
                   label="PICK UP"
                   value={pickupDate}
-                  displayValue={formatDisplayDate(pickupDate)}
                   onChange={setPickupDate}
                   accent="sky"
                 />
                 <TimePickerBox
                   label="PICK UP AT"
                   value={pickupTime}
-                  displayValue={formatDisplayTime(pickupTime)}
                   onChange={setPickupTime}
                 />
               </div>
@@ -569,14 +551,12 @@ export default function HeroCabSearch({
                 <DatePickerBox
                   label="PICK UP"
                   value={pickupDate}
-                  displayValue={formatDisplayDate(pickupDate)}
                   onChange={setPickupDate}
                   accent="sky"
                 />
                 <TimePickerBox
                   label="PICK UP AT"
                   value={pickupTime}
-                  displayValue={formatDisplayTime(pickupTime)}
                   onChange={setPickupTime}
                 />
               </div>
@@ -603,14 +583,12 @@ export default function HeroCabSearch({
 function DatePickerBox({
   label,
   value,
-  displayValue,
   onChange,
   accent = "sky",
   required = false,
 }: {
   label: string;
   value: string;
-  displayValue: string;
   onChange: (val: string) => void;
   accent?: "sky" | "orange";
   required?: boolean;
@@ -621,61 +599,54 @@ function DatePickerBox({
       : "border-[#bae6fd] bg-[#e0f2fe]/70 text-[#0284c7]";
 
   return (
-    <label className="relative flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-[#f8fafc]/60 px-3.5 py-2.5 transition hover:border-slate-300 focus-within:border-[#0284c7] focus-within:bg-white">
+    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-[#f8fafc]/60 px-3.5 py-2.5 transition hover:border-slate-300 focus-within:border-[#0284c7] focus-within:bg-white">
       <div
         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${iconStyles}`}
       >
         <Calendar className="h-5 w-5" />
       </div>
-      <div className="min-w-0 flex-1">
+      <label className="min-w-0 flex-1">
         <span className="block text-[11px] font-bold tracking-wider text-slate-500 uppercase">
           {label} {required && <span className="text-red-500">*</span>}
         </span>
-        <span className="block text-[15px] font-bold text-slate-900">
-          {displayValue}
-        </span>
-      </div>
-      <input
-        type="date"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-      />
-    </label>
+        <input
+          type="date"
+          required={required}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="mt-1 w-full min-w-0 cursor-pointer bg-transparent text-[15px] font-bold text-slate-900 focus:outline-none"
+        />
+      </label>
+    </div>
   );
 }
 
 function TimePickerBox({
   label,
   value,
-  displayValue,
   onChange,
 }: {
   label: string;
   value: string;
-  displayValue: string;
   onChange: (val: string) => void;
 }) {
   return (
-    <label className="relative flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-[#f8fafc]/60 px-3.5 py-2.5 transition hover:border-slate-300 focus-within:border-[#0284c7] focus-within:bg-white">
+    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-[#f8fafc]/60 px-3.5 py-2.5 transition hover:border-slate-300 focus-within:border-[#0284c7] focus-within:bg-white">
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#bae6fd] bg-[#e0f2fe]/70 text-[#0284c7]">
         <Clock className="h-5 w-5" />
       </div>
-      <div className="min-w-0 flex-1">
+      <label className="min-w-0 flex-1">
         <span className="block text-[11px] font-bold tracking-wider text-slate-500 uppercase">
           {label}
         </span>
-        <span className="block text-[15px] font-bold text-slate-900">
-          {displayValue}
-        </span>
-      </div>
-      <input
-        type="time"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-      />
-    </label>
+        <input
+          type="time"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="mt-1 w-full min-w-0 cursor-pointer bg-transparent text-[15px] font-bold text-slate-900 focus:outline-none"
+        />
+      </label>
+    </div>
   );
 }
 

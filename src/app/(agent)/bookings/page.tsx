@@ -29,7 +29,14 @@ export default async function ManageBookingsPage() {
         take: 1,
       },
       cancellation: {
-        select: { reason: true, charge: true, refundAmount: true },
+        select: {
+          reason: true,
+          feedback: true,
+          charge: true,
+          refundAmount: true,
+          status: true,
+          adminNote: true,
+        },
       },
     },
   });
@@ -61,8 +68,11 @@ export default async function ManageBookingsPage() {
       cancellation: b.cancellation
         ? {
             reason: b.cancellation.reason,
+            feedback: b.cancellation.feedback,
             chargeRupees: Math.round(b.cancellation.charge / 100),
             refundRupees: Math.round(b.cancellation.refundAmount / 100),
+            status: b.cancellation.status,
+            adminNote: b.cancellation.adminNote,
           }
         : null,
     };

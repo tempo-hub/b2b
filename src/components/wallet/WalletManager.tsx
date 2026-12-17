@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import Script from "next/script";
 import {
   ArrowLeft,
   Wallet,
@@ -9,7 +10,20 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ShieldCheck,
+  AlertCircle,
 } from "lucide-react";
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on: (
+        event: string,
+        handler: (res: { error?: { description?: string } }) => void,
+      ) => void;
+    };
+  }
+}
 
 export interface WalletTxItem {
   id: string;
@@ -23,56 +37,140 @@ export interface WalletTxItem {
 export default function WalletManager({
   initialBalanceRupees,
   initialTransactions,
+  agentInfo,
 }: {
   initialBalanceRupees: number;
   initialTransactions: WalletTxItem[];
+  agentInfo?: { name: string; email: string; mobile: string };
 }) {
   const [balance, setBalance] = useState(initialBalanceRupees);
   const [transactions, setTransactions] =
     useState<WalletTxItem[]>(initialTransactions);
   const [topUpAmount, setTopUpAmount] = useState("5000");
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [sdkReady, setSdkReady] = useState(false);
 
   const quickPresets = ["2000", "5000", "10000", "25000"];
 
-  async function handleAddFunds(e: React.FormEvent) {
+  async function handleRazorpayTopUp(e: React.FormEvent) {
     e.preventDefault();
+    setErrorMessage("");
+
     const numeric = Number(topUpAmount);
-    if (!numeric || numeric < 100) return;
+    if (!numeric || numeric < 100) {
+      setErrorMessage("Minimum wallet recharge is ₹100.");
+      return;
+    }
+
+    if (!sdkReady || !window.Razorpay) {
+      setErrorMessage(
+        "Razorpay checkout is still loading. Please try again in a moment.",
+      );
+      return;
+    }
 
     setLoading(true);
     try {
-      const res = await fetch("/api/wallet", {
+      // 1. Create order on server
+      const orderRes = await fetch("/api/wallet/razorpay/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amountRupees: numeric }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to add funds.");
+
+      const orderData = await orderRes.json();
+      if (!orderRes.ok) {
+        setErrorMessage(orderData.error || "Could not create Razorpay order.");
+        setLoading(false);
         return;
       }
 
-      const newBal = Math.round(data.wallet.balance / 100);
-      setBalance(newBal);
-      setTransactions((prev) => [
-        {
-          id: data.transaction.id,
-          type: data.transaction.type,
-          amountRupees: Math.round(data.transaction.amount / 100),
-          refId: data.transaction.refId ?? "TOPUP",
-          balanceAfterRupees: newBal,
-          createdAt: "Just now",
+      // 2. Open Razorpay Checkout Modal
+      const rzp = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        name: "B2B CAB",
+        description: "Agent Wallet Top-up",
+        order_id: orderData.orderId,
+        prefill: {
+          name: agentInfo?.name ?? "",
+          email: agentInfo?.email ?? "",
+          contact: agentInfo?.mobile ?? "",
         },
-        ...prev,
-      ]);
-    } finally {
+        theme: { color: "#042b6b" },
+        modal: {
+          ondismiss: () => setLoading(false),
+        },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            // 3. Verify signature & credit wallet in DB
+            const verifyRes = await fetch("/api/wallet/razorpay/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                ...response,
+                amountPaise: orderData.amount,
+              }),
+            });
+
+            const verifyData = await verifyRes.json();
+            if (!verifyRes.ok) {
+              setErrorMessage(
+                verifyData.error || "Payment verification failed.",
+              );
+              return;
+            }
+
+            const newBal = Math.round(verifyData.wallet.balance / 100);
+            setBalance(newBal);
+            setTransactions((prev) => [
+              {
+                id: verifyData.transaction.id,
+                type: verifyData.transaction.type,
+                amountRupees: Math.round(verifyData.transaction.amount / 100),
+                refId:
+                  verifyData.transaction.refId ?? response.razorpay_payment_id,
+                balanceAfterRupees: newBal,
+                createdAt: "Just now",
+              },
+              ...prev,
+            ]);
+          } catch {
+            setErrorMessage("Error confirming payment with server.");
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+
+      rzp.on("payment.failed", (failRes) => {
+        setErrorMessage(
+          failRes.error?.description || "Payment failed. Please try again.",
+        );
+        setLoading(false);
+      });
+
+      rzp.open();
+    } catch {
+      setErrorMessage("Network error while connecting to Razorpay.");
       setLoading(false);
     }
   }
 
   return (
     <main className="min-h-screen bg-[#f4f7fb] py-8">
+      <Script
+        src="https://checkout.razorpay.com/v1/checkout.js"
+        strategy="afterInteractive"
+        onLoad={() => setSdkReady(true)}
+      />
+
       <div className="mx-auto max-w-6xl px-4">
         <div className="mb-6">
           <Link
@@ -86,7 +184,7 @@ export default function WalletManager({
             Agent Wallet
           </h1>
           <p className="text-sm text-slate-500">
-            Prepay trips from your wallet so your customers pay ₹0 to the driver.
+            Recharge instantly via Razorpay (UPI, NetBanking, Cards) so your customers pay ₹0 to the driver.
           </p>
         </div>
 
@@ -107,20 +205,30 @@ export default function WalletManager({
             </div>
             <div className="mt-6 flex items-center gap-2 rounded-xl bg-white/10 px-3.5 py-2.5 text-xs text-sky-100">
               <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
-              <span>Zero convenience fee on wallet recharges.</span>
+              <span>Secured by Razorpay &bull; Instant wallet credit.</span>
             </div>
           </div>
 
           <form
-            onSubmit={handleAddFunds}
+            onSubmit={handleRazorpayTopUp}
             className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs lg:col-span-7"
           >
             <h2 className="text-sm font-extrabold text-slate-900">
-              Add Money to Wallet
+              Add Money via Razorpay
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Select a quick preset or enter a custom recharge amount.
+              Select a quick preset or enter a custom recharge amount (min ₹100).
             </p>
+
+            {errorMessage && (
+              <div
+                role="alert"
+                className="mt-3 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
 
             <div className="mt-4 flex flex-wrap gap-2">
               {quickPresets.map((preset) => (
@@ -158,12 +266,13 @@ export default function WalletManager({
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#f97316] px-6 py-2.5 text-sm font-extrabold text-white shadow-sm hover:bg-[#ea580c] disabled:opacity-60"
               >
                 <Plus className="h-4 w-4" />
-                <span>{loading ? "Adding..." : "Add Funds"}</span>
+                <span>{loading ? "Processing..." : "Pay with Razorpay"}</span>
               </button>
             </div>
           </form>
         </div>
 
+        {/* Wallet Ledger */}
         <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
           <div className="border-b border-slate-100 px-5 py-4">
             <h2 className="text-sm font-extrabold text-slate-900">
@@ -193,8 +302,9 @@ export default function WalletManager({
                   </div>
                   <div>
                     <p className="text-sm font-bold text-slate-900">
-                      {tx.type === "CREDIT" ? "Wallet Credit" : "Booking Debit"}{" "}
-                      &bull; {tx.refId}
+                      {tx.type === "CREDIT" ? "Razorpay Top-up" : "Booking Debit"}{" "}
+                      &bull;{" "}
+                      <span className="font-mono text-xs">{tx.refId}</span>
                     </p>
                     <p className="mt-0.5 text-xs font-medium text-slate-500">
                       {tx.createdAt}
@@ -222,7 +332,7 @@ export default function WalletManager({
 
             {transactions.length === 0 && (
               <div className="px-5 py-10 text-center text-sm text-slate-500">
-                No wallet transactions yet. Add funds above to start booking cabs.
+                No wallet transactions yet. Add funds above using Razorpay.
               </div>
             )}
           </div>

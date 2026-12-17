@@ -97,7 +97,7 @@ export default function CabReviewWorkspace({
         return;
       }
 
-      router.push("/dashboard/bookings");
+      router.push("/bookings");
       router.refresh();
     } catch {
       setErrorMessage("Network error while confirming booking. Please try again.");

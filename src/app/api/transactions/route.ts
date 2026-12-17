@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ transactions: formatted }, { status: 200 });
   } catch (error) {
-    console.error("GET /api/admin/transactions error:", error);
+    console.error("GET /api/transactions error:", error);
     return NextResponse.json(
       { error: "Failed to load platform transactions." },
       { status: 500 },

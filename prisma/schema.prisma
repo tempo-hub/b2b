@@ -15,6 +15,7 @@ enum OtpChannel {
 
 enum UserRole {
   AGENT
+  ADMIN
 }
 
 enum UserStatus {
@@ -59,6 +60,12 @@ enum PaymentStatus {
 enum MarkupType {
   FIXED_PAISE
   PERCENT
+}
+
+enum RefundApprovalStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
 }
 
 enum QuoteStatus {
@@ -174,6 +181,8 @@ model VehicleType {
   ratingsCount       Int      @default(0) // e.g., 20840
   recentBookingsText String?  // e.g., "20+ people booked this cab in last 7 days"
   pricePerKm         Float    @default(0) // Rate per km in INR (e.g., 12, 14.5)
+  fuelType           String   @default("CNG / Petrol")
+  extraKmRate        Float?   // Optional override; falls back to pricePerKm if null
   isActive           Boolean  @default(true)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -204,6 +213,7 @@ model Route {
   toCityId    String
   distanceKm  Float
   durationMin Int
+  isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -274,7 +284,7 @@ model WalletTransaction {
   walletId     String
   type         WalletTransactionType
   amount       Int
-  refId        String?
+  refId        String?               @unique
   balanceAfter Int
   createdAt    DateTime              @default(now())
 
@@ -311,14 +321,21 @@ model Invoice {
 }
 
 model Cancellation {
-  id           String   @id @default(cuid())
-  bookingId    String   @unique
+  id           String               @id @default(cuid())
+  bookingId    String               @unique
   reason       String
-  charge       Int      @default(0)
-  refundAmount Int      @default(0)
-  createdAt    DateTime @default(now())
+  feedback     String?              // Agent's cancellation feedback
+  charge       Int                  @default(0)
+  refundAmount Int                  @default(0)
+  status       RefundApprovalStatus @default(PENDING_APPROVAL)
+  reviewedBy   String?              // Admin User ID who approved/rejected
+  reviewedAt   DateTime?
+  adminNote    String?
+  createdAt    DateTime             @default(now())
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
 }
 
 model MarkupRule {
@@ -514,13 +531,4 @@ model Setting {
   updater User? @relation("SettingUpdater", fields: [updatedBy], references: [id], onDelete: SetNull)
 }
 
-model OtpCode {
-  id        String   @id @default(cuid())
-  phone     String
-  codeHash  String
-  expiresAt DateTime
-  attempts  Int      @default(0)
-  createdAt DateTime @default(now())
 
-  @@index([phone, expiresAt])
-}

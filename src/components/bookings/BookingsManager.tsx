@@ -16,6 +16,7 @@ import {
   User,
   FileText,
 } from "lucide-react";
+import CancelBookingModal from "./CancelBookingModal";
 
 type StatusTab = "UPCOMING" | "COMPLETED" | "CANCELLED";
 
@@ -37,8 +38,11 @@ export interface AgentBookingItem {
   invoiceNo: string | null;
   cancellation: {
     reason: string;
+    feedback?: string | null;
     chargeRupees: number;
     refundRupees: number;
+    status: "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+    adminNote: string | null;
   } | null;
 }
 
@@ -51,7 +55,8 @@ export default function BookingsManager({
     useState<AgentBookingItem[]>(initialBookings);
   const [activeTab, setActiveTab] = useState<StatusTab>("UPCOMING");
   const [searchQuery, setSearchQuery] = useState("");
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelModalBooking, setCancelModalBooking] =
+    useState<AgentBookingItem | null>(null);
 
   const filteredBookings = useMemo(() => {
     return bookings.filter((b) => {
@@ -75,48 +80,6 @@ export default function BookingsManager({
       return true;
     });
   }, [bookings, activeTab, searchQuery]);
-
-  async function handleCancelBooking(booking: AgentBookingItem) {
-    const reason = window.prompt(
-      `Cancel booking ${booking.bookingNo}? Enter cancellation reason:`,
-      "Customer plan changed",
-    );
-    if (reason === null) return;
-
-    setCancellingId(booking.id);
-    try {
-      const res = await fetch(`/api/bookings/${booking.id}/cancel`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || "Failed to cancel booking.");
-        return;
-      }
-
-      setBookings((prev) =>
-        prev.map((item) =>
-          item.id === booking.id
-            ? {
-                ...item,
-                status: "CANCELLED",
-                cancellation: {
-                  reason: data.cancellation.reason,
-                  chargeRupees: Math.round(data.cancellation.charge / 100),
-                  refundRupees: Math.round(
-                    data.cancellation.refundAmount / 100,
-                  ),
-                },
-              }
-            : item,
-        ),
-      );
-    } finally {
-      setCancellingId(null);
-    }
-  }
 
   const tabs: { id: StatusTab; label: string; icon: React.ReactNode }[] = [
     {
@@ -268,11 +231,10 @@ export default function BookingsManager({
                     {activeTab === "UPCOMING" && (
                       <button
                         type="button"
-                        disabled={cancellingId === b.id}
-                        onClick={() => handleCancelBooking(b)}
-                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                        onClick={() => setCancelModalBooking(b)}
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
                       >
-                        {cancellingId === b.id ? "Cancelling..." : "Cancel"}
+                        Cancel
                       </button>
                     )}
                   </div>
@@ -305,10 +267,34 @@ export default function BookingsManager({
                 </div>
 
                 {b.cancellation && (
-                  <div className="mt-3 rounded-xl bg-rose-50/70 px-3.5 py-2 text-xs text-rose-700">
-                    <strong>Cancelled:</strong> {b.cancellation.reason} &bull;
-                    Fee: ₹{b.cancellation.chargeRupees} &bull; Refunded to
-                    wallet: ₹{b.cancellation.refundRupees}
+                  <div
+                    className={`mt-3 rounded-xl px-3.5 py-2.5 text-xs ${
+                      b.cancellation.status === "APPROVED"
+                        ? "bg-emerald-50/80 text-emerald-800"
+                        : b.cancellation.status === "REJECTED"
+                          ? "bg-rose-50 text-rose-800"
+                          : "bg-amber-50/90 text-amber-900"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <strong>Cancelled:</strong> {b.cancellation.reason}{" "}
+                        &bull; Fee: ₹{b.cancellation.chargeRupees} &bull;
+                        Refund: ₹{b.cancellation.refundRupees}
+                      </span>
+                      <span className="rounded-md bg-white/80 px-2 py-0.5 text-[11px] font-extrabold uppercase">
+                        {b.cancellation.status === "APPROVED"
+                          ? "Credited to Wallet"
+                          : b.cancellation.status === "REJECTED"
+                            ? "Refund Declined"
+                            : "Pending Admin Approval (Within 48h)"}
+                      </span>
+                    </div>
+                    {b.cancellation.adminNote && (
+                      <p className="mt-1 text-[11px] opacity-85">
+                        Admin note: {b.cancellation.adminNote}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -316,6 +302,29 @@ export default function BookingsManager({
           )}
         </div>
       </div>
+
+      {cancelModalBooking && (
+        <CancelBookingModal
+          booking={cancelModalBooking}
+          onClose={() => setCancelModalBooking(null)}
+          onSuccess={(updated) => {
+            setBookings((prev) =>
+              prev.map((item) =>
+                item.id === cancelModalBooking.id
+                  ? {
+                      ...item,
+                      status: "CANCELLED",
+                      cancellation: {
+                        ...updated,
+                        adminNote: null,
+                      },
+                    }
+                  : item,
+              ),
+            );
+          }}
+        />
+      )}
     </main>
   );
 }
